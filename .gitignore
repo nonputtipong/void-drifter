@@ -1,0 +1,13 @@
+node_modules
+dist
+
+# Local planning notes: never committed
+tasks/
+
+# Local tooling and secrets
+.claude/
+.env
+.env.*
+*.local
+.DS_Store
+*.log

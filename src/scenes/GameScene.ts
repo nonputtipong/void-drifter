@@ -1,0 +1,283 @@
+import Phaser from 'phaser';
+import { GAME_HEIGHT, GAME_WIDTH, MAX_ENEMIES, PLAYER_INVULN_MS, PLAYER_MAX_HP, SPAWN_INTERVAL_MS } from '../config';
+import { PAL, TEX } from '../art/textures';
+import { SFX, type SfxKey, playSfx } from '../audio/sfx';
+import { DRIFTER } from '../data/enemies';
+import { moveVector, seekVector } from '../systems/movement';
+import { type Enemy, EnemyPool } from '../systems/enemies';
+import { type Bolt, PlasmaBolt } from '../systems/plasmaBolt';
+import { ArcSlash } from '../systems/arcSlash';
+import { OrbitDrones } from '../systems/orbitDrones';
+import { NovaPulse } from '../systems/novaPulse';
+import type { WeaponContext } from '../systems/weaponContext';
+import { spawnPoint } from '../systems/spawner';
+import { GemPool } from '../systems/gems';
+import { type Levels, type Stats, type UpgradeId, computeStats, describeUpgrade, rollChoices, startingLevels } from '../systems/upgrades';
+import { xpToNext } from '../systems/xp';
+import type { LevelUpData } from './LevelUpScene';
+import type { UIScene } from './UIScene';
+
+type MoveKeys = Record<'W' | 'A' | 'S' | 'D' | 'UP' | 'DOWN' | 'LEFT' | 'RIGHT', Phaser.Input.Keyboard.Key>;
+
+export class GameScene extends Phaser.Scene {
+  private player!: Phaser.Physics.Arcade.Image;
+  private ground!: Phaser.GameObjects.TileSprite;
+  private trail!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private keys!: MoveKeys;
+  private elapsedMs = 0;
+  private moveTarget: Phaser.Math.Vector2 | null = null;
+  private enemies!: EnemyPool;
+  private plasmaBolt!: PlasmaBolt;
+  private arcSlash!: ArcSlash;
+  private orbitDrones!: OrbitDrones;
+  private novaPulse!: NovaPulse;
+  private weaponCtx!: WeaponContext;
+  private facing = 0; // radians; last move direction, starts facing right
+  private deathBurst!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private hitSparks!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private spawnTimerMs = 0;
+  private invulnUntil = 0;
+  private kills = 0;
+  private dead = false;
+  private gems!: GemPool;
+  private levels!: Levels;
+  private stats!: Stats;
+  private xp = 0;
+  private level = 1;
+  private pendingLevelUps = 0;
+
+  constructor() {
+    super('Game');
+  }
+
+  create() {
+    // Class field initialisers only run once; a retry re-runs create(), so reset run state here.
+    this.elapsedMs = 0;
+    this.spawnTimerMs = 0;
+    this.invulnUntil = 0;
+    this.kills = 0;
+    this.dead = false;
+    this.xp = 0;
+    this.level = 1;
+    this.pendingLevelUps = 0;
+    this.facing = 0;
+    this.registry.set({ runTimeMs: 0, hp: PLAYER_MAX_HP, maxHp: PLAYER_MAX_HP, xp: 0, xpNext: xpToNext(1), level: 1 });
+
+    // Endless floor: a screen-sized tile sprite pinned to the camera, scrolled with it.
+    this.ground = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, TEX.ground).setOrigin(0).setScrollFactor(0);
+
+    this.player = this.physics.add.image(0, 0, TEX.player).setDepth(10);
+    const r = 14; // hitbox centred on the texture, whatever its size
+    this.player.setCircle(r, this.player.width / 2 - r, this.player.height / 2 - r);
+
+    this.trail = this.add.particles(0, 0, TEX.spark, {
+      follow: this.player,
+      lifespan: 380,
+      speed: { min: 5, max: 25 },
+      scale: { start: 0.55, end: 0 },
+      alpha: { start: 0.55, end: 0 },
+      tint: PAL.cyanHex,
+      blendMode: Phaser.BlendModes.ADD,
+      frequency: 35,
+      emitting: false,
+    });
+    this.trail.setDepth(9);
+
+    this.cameras.main.startFollow(this.player, true, 0.15, 0.15);
+
+    this.enemies = new EnemyPool(this, MAX_ENEMIES);
+    this.plasmaBolt = new PlasmaBolt(this);
+    this.arcSlash = new ArcSlash(this);
+    this.orbitDrones = new OrbitDrones(this);
+    this.novaPulse = new NovaPulse(this);
+    this.weaponCtx = {
+      x: 0,
+      y: 0,
+      facing: 0,
+      enemies: this.enemies,
+      hit: (e, damage, fromX, fromY, sfx) => this.hitEnemy(e, damage, fromX, fromY, sfx),
+    };
+    this.gems = new GemPool(this, 400);
+    this.levels = startingLevels();
+    this.applyStats();
+    this.deathBurst = this.add.particles(0, 0, TEX.spark, {
+      lifespan: 420,
+      speed: { min: 40, max: 170 },
+      scale: { start: 0.7, end: 0 },
+      alpha: { start: 0.9, end: 0 },
+      tint: [0xff4fd8, 0xffe3f8],
+      blendMode: Phaser.BlendModes.ADD,
+      emitting: false,
+    });
+    this.deathBurst.setDepth(7);
+    this.hitSparks = this.add.particles(0, 0, TEX.spark, {
+      lifespan: 220,
+      speed: { min: 60, max: 180 },
+      scale: { start: 0.45, end: 0 },
+      alpha: { start: 1, end: 0 },
+      tint: [0xffffff, 0xbfefff],
+      blendMode: Phaser.BlendModes.ADD,
+      emitting: false,
+    });
+    this.hitSparks.setDepth(12);
+
+    this.physics.add.overlap(this.plasmaBolt.bolts, this.enemies.group, (b, e) => this.onBoltHit(b as Bolt, e as Enemy));
+    this.physics.add.overlap(this.player, this.enemies.group, () => this.onPlayerTouched());
+
+    this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as MoveKeys;
+
+    // Click/tap-to-move. Paused scenes get no input, so clicks during Esc pause are ignored.
+    this.moveTarget = null;
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (pointer.button !== 0) return; // left click or touch only
+      if ((this.scene.get('UI') as UIScene).isOverHud(pointer.x, pointer.y)) return;
+      this.moveTarget = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    });
+
+    this.scene.launch('UI');
+  }
+
+  update(_time: number, delta: number) {
+    if (this.dead) return;
+    this.elapsedMs += delta;
+    this.registry.set('runTimeMs', this.elapsedMs);
+
+    const k = this.keys;
+    let v = moveVector(k.A.isDown || k.LEFT.isDown, k.D.isDown || k.RIGHT.isDown, k.W.isDown || k.UP.isDown, k.S.isDown || k.DOWN.isDown);
+    if (v.x !== 0 || v.y !== 0) {
+      this.moveTarget = null; // keyboard overrides and cancels a click target
+    } else if (this.moveTarget) {
+      const t = this.moveTarget;
+      const stepPx = (this.stats.moveSpeed * Math.max(delta, 1000 / 60)) / 1000;
+      v = seekVector(this.player.x, this.player.y, t.x, t.y, stepPx);
+      if (v.x === 0 && v.y === 0) {
+        (this.player.body as Phaser.Physics.Arcade.Body).reset(t.x, t.y); // land exactly on it, velocity zeroed
+        this.moveTarget = null;
+      }
+    }
+    this.player.setVelocity(v.x * this.stats.moveSpeed, v.y * this.stats.moveSpeed);
+    if (v.x !== 0) this.player.setFlipX(v.x < 0);
+    if (v.x !== 0 || v.y !== 0) this.facing = Math.atan2(v.y, v.x);
+
+    // Lean into horizontal movement; thruster puffs trail from the backpack.
+    this.player.rotation = Phaser.Math.Linear(this.player.rotation, v.x * 0.12, 0.2);
+    const moving = v.x !== 0 || v.y !== 0;
+    this.trail.emitting = moving;
+    this.trail.followOffset.set(this.player.flipX ? 12 : -12, 4);
+
+    const cam = this.cameras.main;
+    this.ground.setTilePosition(cam.scrollX, cam.scrollY);
+
+    this.spawnTimerMs += delta;
+    while (this.spawnTimerMs >= SPAWN_INTERVAL_MS) {
+      this.spawnTimerMs -= SPAWN_INTERVAL_MS;
+      const p = spawnPoint(cam.midPoint.x, cam.midPoint.y, GAME_WIDTH, GAME_HEIGHT, Math.random() * Math.PI * 2);
+      this.enemies.spawn(p.x, p.y); // null when 300 are already alive: just skip
+    }
+    this.enemies.update(delta, this.player.x, this.player.y);
+    const ctx = this.weaponCtx;
+    ctx.x = this.player.x;
+    ctx.y = this.player.y;
+    ctx.facing = this.facing;
+    this.plasmaBolt.update(delta, ctx);
+    this.arcSlash.update(delta, ctx);
+    this.orbitDrones.update(delta, ctx);
+    this.novaPulse.update(delta, ctx);
+
+    const collected = this.gems.update(delta, this.player.x, this.player.y, this.stats.pickupRadius);
+    if (collected > 0) {
+      playSfx(SFX.pickup);
+      this.gainXp(collected);
+    }
+    if (this.pendingLevelUps > 0) this.openLevelUp();
+  }
+
+  private gainXp(amount: number) {
+    this.xp += amount;
+    while (this.xp >= xpToNext(this.level)) {
+      this.xp -= xpToNext(this.level);
+      this.level++;
+      this.pendingLevelUps++; // several at once open back to back, one popup per frame
+    }
+    this.registry.set({ xp: this.xp, xpNext: xpToNext(this.level), level: this.level });
+  }
+
+  private openLevelUp() {
+    const choices = rollChoices(this.levels, Math.random);
+    if (choices.length === 0) {
+      this.pendingLevelUps = 0; // everything is maxed
+      return;
+    }
+    const data: LevelUpData = {
+      level: this.level - this.pendingLevelUps + 1,
+      choices: choices.map((id) => ({ id, ...describeUpgrade(id, this.levels) })),
+      pick: (id) => this.applyUpgrade(id),
+    };
+    this.pendingLevelUps--;
+    this.scene.launch('LevelUp', data);
+    this.scene.pause();
+  }
+
+  private applyUpgrade(id: UpgradeId) {
+    this.levels[id]++;
+    this.applyStats();
+  }
+
+  private applyStats() {
+    this.stats = computeStats(this.levels);
+    this.plasmaBolt.stats = this.stats.plasmaBolt;
+    this.arcSlash.stats = this.stats.arcSlash;
+    this.orbitDrones.stats = this.stats.orbitDrones;
+    this.novaPulse.stats = this.stats.novaPulse;
+  }
+
+  private onBoltHit(bolt: Bolt, enemy: Enemy) {
+    if (!bolt.active || !enemy.active) return; // one bolt, one hit
+    bolt.disableBody(true, true);
+    this.hitEnemy(enemy, bolt.damage, bolt.x, bolt.y, SFX.hit);
+  }
+
+  /** The one place every weapon's damage lands: kills, XP gems, sparks and sounds. */
+  private hitEnemy(enemy: Enemy, damage: number, fromX: number, fromY: number, sfx: SfxKey) {
+    const killed = this.enemies.damage(enemy, damage, fromX, fromY);
+    if (killed) {
+      this.kills++;
+      this.deathBurst.explode(10, enemy.x, enemy.y);
+      this.gems.drop(enemy.x, enemy.y);
+      playSfx(SFX.death);
+    } else {
+      this.hitSparks.explode(4, enemy.x, enemy.y);
+      playSfx(sfx);
+    }
+    return killed;
+  }
+
+  private onPlayerTouched() {
+    if (this.dead || this.time.now < this.invulnUntil) return;
+    this.invulnUntil = this.time.now + PLAYER_INVULN_MS;
+    const hp = Math.max(0, (this.registry.get('hp') as number) - DRIFTER.contactDamage);
+    this.registry.set('hp', hp);
+    playSfx(SFX.hurt);
+    this.cameras.main.shake(90, 0.004);
+    this.player.setTint(0xff6b8e);
+    this.tweens.add({
+      targets: this.player,
+      alpha: 0.35,
+      duration: 75,
+      yoyo: true,
+      repeat: Math.floor(PLAYER_INVULN_MS / 150) - 1,
+      onComplete: () => {
+        if (!this.dead) this.player.clearTint().setAlpha(1);
+      },
+    });
+    if (hp <= 0) this.die();
+  }
+
+  private die() {
+    this.dead = true;
+    this.player.setVelocity(0, 0).setTint(0xff2e4d);
+    this.trail.emitting = false;
+    this.scene.launch('GameOver', { timeMs: this.elapsedMs, kills: this.kills });
+    this.scene.pause();
+  }
+}

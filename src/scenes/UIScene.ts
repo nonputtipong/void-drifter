@@ -1,0 +1,129 @@
+import Phaser from 'phaser';
+import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { BAR_SLICE, PAL, TEX } from '../art/textures';
+import { SFX, isMuted, playSfx, toggleMute } from '../audio/sfx';
+
+const FONT = 'ui-monospace, Menlo, Consolas, monospace';
+
+type HudElement = Phaser.GameObjects.Text | Phaser.GameObjects.NineSlice;
+
+export function textStyle(size: number, color: string = PAL.white): Phaser.Types.GameObjects.Text.TextStyle {
+  return { fontFamily: FONT, fontSize: `${size}px`, color, stroke: '#05040c', strokeThickness: 4 };
+}
+
+export function formatRunTime(ms: number) {
+  const secs = Math.floor(ms / 1000);
+  return `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
+}
+
+/** HUD drawn on top of the Game scene. Also owns pause (Esc) and mute (M), since a paused scene gets no input. */
+export class UIScene extends Phaser.Scene {
+  private timer!: Phaser.GameObjects.Text;
+  private hpText!: Phaser.GameObjects.Text;
+  private setHp!: (ratio: number) => void;
+  private setXp!: (ratio: number) => void;
+  private levelText!: Phaser.GameObjects.Text;
+  private mutedTag!: Phaser.GameObjects.Text;
+  private pauseLayer!: Phaser.GameObjects.Container;
+  private hud: HudElement[] = [];
+
+  constructor() {
+    super('UI');
+  }
+
+  /**
+   * True if a screen point is over a visible HUD element; the Game scene ignores those clicks.
+   * A bounds check, not interactive objects: Phaser's cross-scene capture also swallows the
+   * click after the pointer leaves a HUD element (the "out" event counts as captured).
+   */
+  isOverHud(x: number, y: number) {
+    return this.hud.some((o) => o.visible && o.alpha > 0 && o.getBounds().contains(x, y));
+  }
+
+  create() {
+    const W = GAME_WIDTH;
+
+    // XP bar across the top.
+    this.setXp = this.makeBar(16, 12, W - 32, PAL.xp);
+    this.levelText = this.add.text(W - 24, 22, '', textStyle(12)).setOrigin(1, 0.5);
+
+    this.setHp = this.makeBar(16, 40, 220, PAL.hp);
+    this.hpText = this.add.text(26, 50, '', textStyle(12)).setOrigin(0, 0.5);
+
+    this.timer = this.add.text(W / 2, 58, '00:00', textStyle(30)).setOrigin(0.5);
+    this.timer.setShadow(0, 0, PAL.cyan, 10, false, true);
+
+    this.mutedTag = this.add.text(W - 16, 50, 'MUTED', textStyle(12, PAL.magenta)).setOrigin(1, 0.5);
+    this.mutedTag.setVisible(isMuted());
+
+    const hint = this.add
+      .text(W / 2, GAME_HEIGHT - 28, 'Click or WASD / Arrows move  ·  Esc pause  ·  M mute', textStyle(14, '#9fb3d9'))
+      .setOrigin(0.5);
+    this.tweens.add({ targets: hint, alpha: 0, delay: 6000, duration: 1200 });
+
+    this.hud = this.children.list.slice() as HudElement[];
+
+    this.pauseLayer = this.add
+      .container(0, 0, [
+        this.add.rectangle(0, 0, W, GAME_HEIGHT, 0x04030a, 0.6).setOrigin(0),
+        this.add.text(W / 2, GAME_HEIGHT / 2 - 16, 'PAUSED', textStyle(48, PAL.cyan)).setOrigin(0.5),
+        this.add.text(W / 2, GAME_HEIGHT / 2 + 30, 'Esc to resume', textStyle(16, '#9fb3d9')).setOrigin(0.5),
+      ])
+      .setVisible(false);
+
+    const kb = this.input.keyboard!;
+    kb.on('keydown-ESC', () => {
+      if (!this.isOverlayOpen()) this.togglePause();
+    });
+    kb.on('keydown-M', () => {
+      const muted = toggleMute();
+      this.mutedTag.setVisible(muted);
+      playSfx(SFX.uiClick); // audible only when unmuting
+    });
+    if (import.meta.env.DEV) {
+      kb.on('keydown-G', () => {
+        if (this.isOverlayOpen()) return;
+        if (!this.scene.isPaused('Game')) this.togglePause();
+        this.scene.launch('Preview');
+      });
+    }
+  }
+
+  update() {
+    this.timer.setText(formatRunTime(this.registry.get('runTimeMs') as number));
+
+    const hp = this.registry.get('hp') as number;
+    const maxHp = this.registry.get('maxHp') as number;
+    this.setHp(hp / maxHp);
+    this.hpText.setText(`HP ${hp}/${maxHp}`);
+
+    this.setXp((this.registry.get('xp') as number) / (this.registry.get('xpNext') as number));
+    this.levelText.setText(`LV ${this.registry.get('level')}`);
+  }
+
+  /** Esc pause and the dev gallery stay out of the way of these overlays (which pause Game themselves). */
+  private isOverlayOpen() {
+    return ['Preview', 'GameOver', 'LevelUp'].some((k) => this.scene.isActive(k));
+  }
+
+  private togglePause() {
+    const paused = this.scene.isPaused('Game');
+    if (paused) this.scene.resume('Game');
+    else this.scene.pause('Game');
+    this.pauseLayer.setVisible(!paused);
+    playSfx(SFX.uiClick);
+  }
+
+  /** A frame + tinted fill; returns a setter taking a 0..1 ratio. */
+  private makeBar(x: number, y: number, width: number, tint: number) {
+    const S = BAR_SLICE;
+    this.add.nineslice(x, y, TEX.barFrame, undefined, width, 20, S, S, S, S).setOrigin(0);
+    const inner = width - 6;
+    const fill = this.add.nineslice(x + 3, y + 3, TEX.barFill, undefined, inner, 14, S, S, S, S).setOrigin(0).setTint(tint);
+    return (ratio: number) => {
+      const w = Math.round(inner * Phaser.Math.Clamp(ratio, 0, 1));
+      fill.setVisible(w >= 2 * S); // nine-slice can't shrink below its two corners
+      if (w >= 2 * S) fill.setSize(w, 14);
+    };
+  }
+}
