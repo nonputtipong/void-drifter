@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { PAL, TEX } from '../art/textures';
 import { focusList, makeButton } from '../ui/menu';
-import { formatRunTime, textStyle } from './UIScene';
+import { formatRunTime, glowText, textStyle } from './UIScene';
 
 const ACCEPT_INPUT_AFTER_MS = 700; // so a click or key already in flight doesn't pick a button
 
@@ -25,10 +25,11 @@ export class GameOverScene extends Phaser.Scene {
 
     const layer = this.add.container(0, 0, [
       this.add.rectangle(0, 0, W, H, 0x04030a, 0.72).setOrigin(0),
-      this.add
-        .text(W / 2, H / 2 - 156, data.won ? 'VOID SILENCED' : 'SIGNAL LOST', textStyle(56, data.won ? PAL.cyan : PAL.magenta))
-        .setOrigin(0.5)
-        .setShadow(0, 0, data.won ? PAL.cyan : PAL.magenta, 16, false, true),
+      glowText(
+        this.add.text(W / 2, H / 2 - 156, data.won ? 'VOID SILENCED' : 'SIGNAL LOST', textStyle(56, data.won ? PAL.cyan : PAL.magenta)).setOrigin(0.5),
+        data.won ? PAL.cyan : PAL.magenta,
+        16,
+      ),
       this.add
         .text(W / 2, H / 2 - 92, `${data.won ? 'Cleared in' : 'Survived'} ${formatRunTime(data.timeMs)}   ·   ${data.kills} kills`, textStyle(20))
         .setOrigin(0.5),

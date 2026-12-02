@@ -7,7 +7,7 @@ import { buyRank, nextPrice } from '../systems/meta';
 import { loadSave, updateSave } from '../systems/save';
 import { coinTotal, menuBackdrop } from '../ui/backdrop';
 import { type Focusable, focusList, makeButton } from '../ui/menu';
-import { textStyle } from './UIScene';
+import { glowText, textStyle } from './UIScene';
 
 const ICONS: Record<MetaId, string> = {
   maxHp: TEX.iconHull,
@@ -36,7 +36,7 @@ export class ShopScene extends Phaser.Scene {
     const H = GAME_HEIGHT;
     menuBackdrop(this);
 
-    this.add.text(W / 2, 70, 'SHOP', textStyle(44, PAL.cyan)).setOrigin(0.5).setShadow(0, 0, PAL.cyan, 14, false, true);
+    glowText(this.add.text(W / 2, 70, 'SHOP', textStyle(44, PAL.cyan)).setOrigin(0.5), PAL.cyan, 14);
     this.add.text(W / 2, 112, 'Permanent upgrades for every run', textStyle(16, '#9fb3d9')).setOrigin(0.5);
     this.refreshCoins = coinTotal(this, W / 2, 150, 22);
 

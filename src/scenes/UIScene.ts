@@ -14,6 +14,11 @@ export function textStyle(size: number, color: string = PAL.white): Phaser.Types
   return { fontFamily: FONT, fontSize: `${size}px`, color, stroke: '#05040c', strokeThickness: 4 };
 }
 
+/** Neon glow on a text. Padding gives the blur room; without it Phaser clips the glow to a hard rectangle. */
+export function glowText(text: Phaser.GameObjects.Text, color: string, blur: number) {
+  return text.setPadding(Math.ceil(blur * 1.5)).setShadow(0, 0, color, blur, false, true);
+}
+
 export function formatRunTime(ms: number) {
   const secs = Math.floor(ms / 1000);
   return `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
@@ -64,7 +69,7 @@ export class UIScene extends Phaser.Scene {
     this.coinText = this.add.text(42, 76, '0', textStyle(14, PAL.yellow)).setOrigin(0, 0.5);
 
     this.timer = this.add.text(W / 2, 58, '00:00', textStyle(30)).setOrigin(0.5);
-    this.timer.setShadow(0, 0, PAL.cyan, 10, false, true);
+    glowText(this.timer, PAL.cyan, 10);
 
     this.mutedTag = this.add.text(W - 16, 50, 'MUTED', textStyle(12, PAL.magenta)).setOrigin(1, 0.5);
     this.mutedTag.setVisible(isMuted());
@@ -133,7 +138,7 @@ export class UIScene extends Phaser.Scene {
 
   private showBanner(text: string, color: string) {
     this.tweens.killTweensOf(this.banner);
-    this.banner.setText(text).setColor(color).setShadow(0, 0, color, 14, false, true).setAlpha(0).setScale(0.9);
+    glowText(this.banner.setText(text).setColor(color), color, 14).setAlpha(0).setScale(0.9);
     this.tweens.chain({
       targets: this.banner,
       tweens: [
@@ -167,7 +172,7 @@ export class UIScene extends Phaser.Scene {
     const quit = makeButton(this, W / 2, H / 2 + 88, 'QUIT TO MENU', () => (this.scene.get('Game') as GameScene).quitToMenu());
     this.pauseLayer = this.add.container(0, 0, [
       this.add.rectangle(0, 0, W, H, 0x04030a, 0.6).setOrigin(0),
-      this.add.text(W / 2, H / 2 - 70, 'PAUSED', textStyle(48, PAL.cyan)).setOrigin(0.5).setShadow(0, 0, PAL.cyan, 14, false, true),
+      glowText(this.add.text(W / 2, H / 2 - 70, 'PAUSED', textStyle(48, PAL.cyan)).setOrigin(0.5), PAL.cyan, 14),
       resume.container,
       quit.container,
       this.add.text(W / 2, H / 2 + 150, 'Quitting keeps the coins from this run', textStyle(14, '#7f93b8')).setOrigin(0.5),

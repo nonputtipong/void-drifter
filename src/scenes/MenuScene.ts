@@ -3,7 +3,7 @@ import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { PAL, TEX } from '../art/textures';
 import { coinTotal, menuBackdrop } from '../ui/backdrop';
 import { focusList, makeButton } from '../ui/menu';
-import { textStyle } from './UIScene';
+import { glowText, textStyle } from './UIScene';
 
 /** Title screen: Play or Shop. */
 export class MenuScene extends Phaser.Scene {
@@ -33,10 +33,7 @@ export class MenuScene extends Phaser.Scene {
       })
       .setDepth(1);
 
-    this.add
-      .text(W / 2, 250, 'VOID DRIFTER', textStyle(72, PAL.cyan))
-      .setOrigin(0.5)
-      .setShadow(0, 0, PAL.cyan, 20, false, true);
+    glowText(this.add.text(W / 2, 250, 'VOID DRIFTER', textStyle(72, PAL.cyan)).setOrigin(0.5), PAL.cyan, 20);
     this.add.text(W / 2, 306, 'Survive five minutes. Silence the Void Heart.', textStyle(18, '#9fb3d9')).setOrigin(0.5);
     coinTotal(this, W / 2, 350);
 

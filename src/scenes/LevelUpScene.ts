@@ -3,7 +3,7 @@ import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { CARD_SLICE, PAL, TEX } from '../art/textures';
 import { SFX, playSfx } from '../audio/sfx';
 import type { UpgradeId, describeUpgrade } from '../systems/upgrades';
-import { textStyle } from './UIScene';
+import { glowText, textStyle } from './UIScene';
 
 export type Choice = { id: UpgradeId } & ReturnType<typeof describeUpgrade>;
 export type LevelUpData = { level: number; choices: Choice[]; pick: (id: UpgradeId) => void };
@@ -48,10 +48,7 @@ export class LevelUpScene extends Phaser.Scene {
     const H = GAME_HEIGHT;
 
     this.add.rectangle(0, 0, W, H, 0x04030a, 0.62).setOrigin(0);
-    this.add
-      .text(W / 2, 112, `LEVEL ${data.level}`, textStyle(44, PAL.cyan))
-      .setOrigin(0.5)
-      .setShadow(0, 0, PAL.cyan, 14, false, true);
+    glowText(this.add.text(W / 2, 112, `LEVEL ${data.level}`, textStyle(44, PAL.cyan)).setOrigin(0.5), PAL.cyan, 14);
     this.add.text(W / 2, 160, 'Choose an upgrade', textStyle(16, '#9fb3d9')).setOrigin(0.5);
     const hint = this.add
       .text(W / 2, H - 52, 'Click a card  ·  1 2 3  ·  ← → then Enter', textStyle(14, '#9fb3d9'))
