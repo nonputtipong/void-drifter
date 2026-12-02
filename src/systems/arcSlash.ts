@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import { PAL, SLASH_TEX_RADIUS, TEX } from '../art/textures';
 import { SFX, playSfx } from '../audio/sfx';
-import { DRIFTER } from '../data/enemies';
 import { ARC_SLASH, type SlashLevel } from '../data/weapons';
 import { inSector } from './geometry';
 import type { WeaponContext } from './weaponContext';
@@ -28,7 +27,7 @@ export class ArcSlash {
     this.cooldownMs = Math.max(0, this.cooldownMs - delta);
     if (this.cooldownMs > 0) return;
     // Only swing when something is within reach in any direction, so an empty field stays quiet.
-    if (!ctx.enemies.nearest(ctx.x, ctx.y, this.stats.radius + DRIFTER.radius)) return;
+    if (!ctx.enemies.anyWithin(ctx.x, ctx.y, this.stats.radius)) return;
 
     this.swing(ctx, ctx.facing, this.blades[0], this.stats);
     if (this.stats.backSlash) this.swing(ctx, ctx.facing + Math.PI, this.blades[1], this.stats);
@@ -39,7 +38,7 @@ export class ArcSlash {
 
   private swing(ctx: WeaponContext, angle: number, blade: Phaser.GameObjects.Image, s: SlashLevel) {
     for (const e of ctx.enemies.list) {
-      if (e.active && inSector(ctx.x, ctx.y, angle, ARC_SLASH.arcRad, s.radius, e.x, e.y, DRIFTER.radius)) {
+      if (e.active && inSector(ctx.x, ctx.y, angle, ARC_SLASH.arcRad, s.radius, e.x, e.y, e.radius)) {
         ctx.hit(e, s.damage, ctx.x, ctx.y, SFX.hit);
       }
     }

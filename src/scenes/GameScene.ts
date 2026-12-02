@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { GAME_HEIGHT, GAME_WIDTH, MAX_ENEMIES, PLAYER_INVULN_MS, PLAYER_MAX_HP, SPAWN_INTERVAL_MS } from '../config';
+import { GAME_HEIGHT, GAME_WIDTH, MAX_ENEMIES, PLAYER_INVULN_MS, PLAYER_MAX_HP, RECYCLE_DIST } from '../config';
 import { PAL, TEX } from '../art/textures';
 import { SFX, type SfxKey, playSfx } from '../audio/sfx';
-import { DRIFTER } from '../data/enemies';
+import { BOSS_NAMES, type EnemyKind } from '../data/enemies';
+import { SWARM_SIZE, type WaveEvent } from '../data/waves';
 import { moveVector, seekVector } from '../systems/movement';
 import { type Enemy, EnemyPool } from '../systems/enemies';
 import { type Bolt, PlasmaBolt } from '../systems/plasmaBolt';
@@ -11,6 +12,9 @@ import { OrbitDrones } from '../systems/orbitDrones';
 import { NovaPulse } from '../systems/novaPulse';
 import type { WeaponContext } from '../systems/weaponContext';
 import { spawnPoint } from '../systems/spawner';
+import { eventsBetween, hpScaleAt, phaseAt, pickKind } from '../systems/waves';
+import type { AIContext } from '../systems/enemyAI';
+import { EnemyShots, type Shot } from '../systems/enemyShots';
 import { GemPool } from '../systems/gems';
 import { type Levels, type Stats, type UpgradeId, computeStats, describeUpgrade, rollChoices, startingLevels } from '../systems/upgrades';
 import { xpToNext } from '../systems/xp';
@@ -35,6 +39,10 @@ export class GameScene extends Phaser.Scene {
   private facing = 0; // radians; last move direction, starts facing right
   private deathBurst!: Phaser.GameObjects.Particles.ParticleEmitter;
   private hitSparks!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private shots!: EnemyShots;
+  private aiCtx!: AIContext;
+  private lanes!: Phaser.GameObjects.Image[];
+  private bosses: Enemy[] = [];
   private spawnTimerMs = 0;
   private invulnUntil = 0;
   private kills = 0;
@@ -61,7 +69,8 @@ export class GameScene extends Phaser.Scene {
     this.level = 1;
     this.pendingLevelUps = 0;
     this.facing = 0;
-    this.registry.set({ runTimeMs: 0, hp: PLAYER_MAX_HP, maxHp: PLAYER_MAX_HP, xp: 0, xpNext: xpToNext(1), level: 1 });
+    this.bosses = [];
+    this.registry.set({ runTimeMs: 0, hp: PLAYER_MAX_HP, maxHp: PLAYER_MAX_HP, xp: 0, xpNext: xpToNext(1), level: 1, boss: null });
 
     // Endless floor: a screen-sized tile sprite pinned to the camera, scrolled with it.
     this.ground = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, TEX.ground).setOrigin(0).setScrollFactor(0);
@@ -121,8 +130,21 @@ export class GameScene extends Phaser.Scene {
     });
     this.hitSparks.setDepth(12);
 
+    this.shots = new EnemyShots(this);
+    this.lanes = [0, 1].map(() => this.add.image(0, 0, TEX.lane).setOrigin(0, 0.5).setVisible(false).setDepth(4).setTint(0xff4a2f));
+    this.aiCtx = {
+      px: 0,
+      py: 0,
+      shoot: (x, y, angle, speed, damage, kind) => this.shots.fire(x, y, angle, speed, damage, kind),
+      summon: (kind, x, y) => this.enemies.spawn(kind, x, y, hpScaleAt(this.elapsedMs / 1000)),
+      lane: (x, y, angle, length, width, ms) => this.showLane(x, y, angle, length, width, ms),
+      sfx: (key) => playSfx(key),
+      announce: (text, color) => this.game.events.emit('banner', text, color),
+    };
+
     this.physics.add.overlap(this.plasmaBolt.bolts, this.enemies.group, (b, e) => this.onBoltHit(b as Bolt, e as Enemy));
-    this.physics.add.overlap(this.player, this.enemies.group, () => this.onPlayerTouched());
+    this.physics.add.overlap(this.player, this.enemies.group, (_p, e) => this.hurtPlayer((e as Enemy).stats.contactDamage));
+    this.physics.add.overlap(this.player, this.shots.group, (_p, s) => this.onShotHit(s as Shot));
 
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as MoveKeys;
 
@@ -168,13 +190,21 @@ export class GameScene extends Phaser.Scene {
     const cam = this.cameras.main;
     this.ground.setTilePosition(cam.scrollX, cam.scrollY);
 
+    // Wave timeline: one-off events as their time passes, then steady spawns from the current phase.
+    const tSec = this.elapsedMs / 1000;
+    for (const ev of eventsBetween((this.elapsedMs - delta) / 1000, tSec)) this.runEvent(ev);
+    const phase = phaseAt(tSec);
     this.spawnTimerMs += delta;
-    while (this.spawnTimerMs >= SPAWN_INTERVAL_MS) {
-      this.spawnTimerMs -= SPAWN_INTERVAL_MS;
-      const p = spawnPoint(cam.midPoint.x, cam.midPoint.y, GAME_WIDTH, GAME_HEIGHT, Math.random() * Math.PI * 2);
-      this.enemies.spawn(p.x, p.y); // null when 300 are already alive: just skip
+    while (this.spawnTimerMs >= phase.intervalMs) {
+      this.spawnTimerMs -= phase.intervalMs;
+      const p = this.offscreenPoint();
+      this.enemies.spawn(pickKind(phase.mix, Math.random), p.x, p.y, hpScaleAt(tSec)); // null when the pool is full: skip
     }
-    this.enemies.update(delta, this.player.x, this.player.y);
+    this.enemies.recycleFar(this.player.x, this.player.y, RECYCLE_DIST, () => this.offscreenPoint());
+    this.aiCtx.px = this.player.x;
+    this.aiCtx.py = this.player.y;
+    this.enemies.update(delta, this.aiCtx);
+    this.shots.update(delta);
     const ctx = this.weaponCtx;
     ctx.x = this.player.x;
     ctx.y = this.player.y;
@@ -190,6 +220,55 @@ export class GameScene extends Phaser.Scene {
       this.gainXp(collected);
     }
     if (this.pendingLevelUps > 0) this.openLevelUp();
+
+    const boss = this.bosses.find((b) => b.active && b.stats.boss);
+    this.registry.set('boss', boss ? { name: BOSS_NAMES[boss.kind], hp: Math.max(0, boss.hp), maxHp: boss.maxHp } : null);
+  }
+
+  private offscreenPoint() {
+    const cam = this.cameras.main;
+    return spawnPoint(cam.midPoint.x, cam.midPoint.y, GAME_WIDTH, GAME_HEIGHT, Math.random() * Math.PI * 2);
+  }
+
+  private runEvent(ev: WaveEvent) {
+    const t = hpScaleAt(this.elapsedMs / 1000);
+    if (ev.kind === 'swarm') {
+      // A full ring of swarmers just off-screen, all closing in at once.
+      const cam = this.cameras.main;
+      for (let i = 0; i < SWARM_SIZE; i++) {
+        const p = spawnPoint(cam.midPoint.x, cam.midPoint.y, GAME_WIDTH, GAME_HEIGHT, (i * Math.PI * 2) / SWARM_SIZE);
+        this.enemies.spawn('swarmer', p.x, p.y, t);
+      }
+      this.game.events.emit('banner', 'SWARM INCOMING', '#ff8a2f');
+      playSfx(SFX.charge);
+      return;
+    }
+    this.spawnBoss(ev.kind);
+  }
+
+  private spawnBoss(kind: EnemyKind) {
+    // Bosses always get a slot: make room by retiring the farthest normal enemy if the pool is full.
+    if (this.enemies.list.filter((e) => e.active).length >= MAX_ENEMIES) {
+      const far = this.enemies.list
+        .filter((e) => e.active && !e.stats.boss)
+        .sort((a, b) => Phaser.Math.Distance.Between(b.x, b.y, this.player.x, this.player.y) - Phaser.Math.Distance.Between(a.x, a.y, this.player.x, this.player.y))[0];
+      far?.disableBody(true, true);
+    }
+    const p = this.offscreenPoint();
+    const boss = this.enemies.spawn(kind, p.x, p.y);
+    if (!boss) return;
+    this.bosses.push(boss);
+    const text = kind === 'warden' ? 'A WARDEN APPROACHES' : 'THE VOID HEART AWAKENS';
+    this.game.events.emit('banner', text, kind === 'warden' ? '#ff5a2f' : '#ff4fd8');
+    playSfx(SFX.roar);
+    this.cameras.main.shake(260, 0.004);
+  }
+
+  private showLane(x: number, y: number, angle: number, length: number, width: number, ms: number) {
+    const lane = this.lanes.find((l) => !l.visible) ?? this.lanes[0];
+    this.tweens.killTweensOf(lane);
+    lane.setPosition(x, y).setRotation(angle).setDisplaySize(length, width).setVisible(true).setAlpha(0.25);
+    this.tweens.add({ targets: lane, alpha: 0.85, duration: ms / 4, yoyo: true, repeat: 1, onComplete: () => lane.setVisible(false) });
   }
 
   private gainXp(amount: number) {
@@ -239,12 +318,21 @@ export class GameScene extends Phaser.Scene {
 
   /** The one place every weapon's damage lands: kills, XP gems, sparks and sounds. */
   private hitEnemy(enemy: Enemy, damage: number, fromX: number, fromY: number, sfx: SfxKey) {
+    if (this.dead) return false;
     const killed = this.enemies.damage(enemy, damage, fromX, fromY);
     if (killed) {
       this.kills++;
-      this.deathBurst.explode(10, enemy.x, enemy.y);
-      this.gems.drop(enemy.x, enemy.y);
+      const boss = enemy.stats.boss;
+      this.deathBurst.explode(boss ? 60 : 10, enemy.x, enemy.y);
+      this.gems.dropBurst(enemy.x, enemy.y, enemy.stats.gems, boss ? 70 : 10);
       playSfx(SFX.death);
+      if (boss) {
+        this.cameras.main.shake(300, 0.008);
+        // The pool reuses this object for ordinary enemies, so it must leave the boss list now.
+        this.bosses = this.bosses.filter((b) => b !== enemy);
+      }
+      if (enemy.kind === 'voidHeart') this.win();
+      else if (enemy.kind === 'warden') this.game.events.emit('banner', 'WARDEN DOWN', '#38f2ff');
     } else {
       this.hitSparks.explode(4, enemy.x, enemy.y);
       playSfx(sfx);
@@ -252,10 +340,17 @@ export class GameScene extends Phaser.Scene {
     return killed;
   }
 
-  private onPlayerTouched() {
+  private onShotHit(shot: Shot) {
+    if (!shot.active) return;
+    shot.disableBody(true, true);
+    this.hurtPlayer(shot.damage);
+  }
+
+  /** Contact and projectile damage share one i-frame window. */
+  private hurtPlayer(damage: number) {
     if (this.dead || this.time.now < this.invulnUntil) return;
     this.invulnUntil = this.time.now + PLAYER_INVULN_MS;
-    const hp = Math.max(0, (this.registry.get('hp') as number) - DRIFTER.contactDamage);
+    const hp = Math.max(0, (this.registry.get('hp') as number) - damage);
     this.registry.set('hp', hp);
     playSfx(SFX.hurt);
     this.cameras.main.shake(90, 0.004);
@@ -276,8 +371,20 @@ export class GameScene extends Phaser.Scene {
   private die() {
     this.dead = true;
     this.player.setVelocity(0, 0).setTint(0xff2e4d);
+    this.endRun(false);
+  }
+
+  private win() {
+    this.dead = true; // the run is over either way: stop updates, keep the final frame on screen
+    this.player.setVelocity(0, 0);
+    playSfx(SFX.victory);
+    this.endRun(true);
+  }
+
+  private endRun(won: boolean) {
     this.trail.emitting = false;
-    this.scene.launch('GameOver', { timeMs: this.elapsedMs, kills: this.kills });
+    this.registry.set('boss', null);
+    this.scene.launch('GameOver', { won, timeMs: this.elapsedMs, kills: this.kills });
     this.scene.pause();
   }
 }

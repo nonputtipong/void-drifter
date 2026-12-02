@@ -29,6 +29,12 @@ export const TEX = {
   iconArcSlash: 'icon_arc_slash',
   iconOrbitDrones: 'icon_orbit_drones',
   iconNovaPulse: 'icon_nova_pulse',
+  spitter: 'enemy_spitter',
+  warden: 'boss_warden',
+  voidHeart: 'boss_void_heart',
+  spit: 'proj_spit',
+  orb: 'proj_orb',
+  lane: 'fx_lane',
 } as const;
 
 /** Friendly things are cool colours (cyan/green), hostile things are warm (magenta/orange/red). */
@@ -42,6 +48,9 @@ export const PAL = {
   red: '#ff2e4d',
   yellow: '#ffd34d',
   violet: '#b07bff',
+  amber: '#ffb02e',
+  ember: '#ff5a2f',
+  hotPink: '#ff3d8a',
   ice: '#dff9ff',
   blue: '#4d8bff',
   iceHex: 0xbdf3ff,
@@ -652,6 +661,180 @@ export function generateTextures(scene: Phaser.Scene) {
     ctx.closePath();
     ctx.fill();
   });
+}
+
+/** Hostile art for M4: spitter, both bosses, their projectiles and the Warden's charge lane. */
+export function generateHostileTextures(scene: Phaser.Scene) {
+  // Spitter: amber orb with a glowing mouth, facing right (rotated toward the player).
+  canvasTex(scene, TEX.spitter, 34, 34, (ctx) => {
+    ctx.translate(17, 17);
+    // two little fins at the back
+    ctx.fillStyle = '#3a2203';
+    ctx.strokeStyle = PAL.amber;
+    ctx.lineWidth = 1.5;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(-8, s * 6);
+      ctx.lineTo(-16, s * 11);
+      ctx.lineTo(-11, s * 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    const f = ctx.createRadialGradient(-3, -3, 2, 0, 0, 12);
+    f.addColorStop(0, '#6b3e06');
+    f.addColorStop(1, '#2a1702');
+    ctx.fillStyle = f;
+    glow(ctx, PAL.amber, 6);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // mouth: a glowing ring with a dark throat
+    glow(ctx, '#ffe08a', 6);
+    ctx.fillStyle = '#ffd36b';
+    ctx.beginPath();
+    ctx.arc(5, 0, 5, 0, Math.PI * 2);
+    ctx.fill();
+    noGlow(ctx);
+    ctx.fillStyle = '#2a1702';
+    ctx.beginPath();
+    ctx.arc(6, 0, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Warden (mini-boss): an armoured wedge pointing right, the way it charges, with one big eye.
+  canvasTex(scene, TEX.warden, 80, 80, (ctx) => {
+    ctx.translate(40, 40);
+    const hull = () => {
+      ctx.beginPath();
+      ctx.moveTo(34, 0); // prow
+      ctx.lineTo(10, -26);
+      ctx.lineTo(-22, -30);
+      ctx.lineTo(-32, -14);
+      ctx.lineTo(-26, 0);
+      ctx.lineTo(-32, 14);
+      ctx.lineTo(-22, 30);
+      ctx.lineTo(10, 26);
+      ctx.closePath();
+    };
+    hull();
+    const f = ctx.createLinearGradient(-30, 0, 34, 0);
+    f.addColorStop(0, '#1f0603');
+    f.addColorStop(1, '#5a1407');
+    ctx.fillStyle = f;
+    glow(ctx, PAL.ember, 10);
+    ctx.strokeStyle = PAL.ember;
+    ctx.lineWidth = 3;
+    ctx.fill();
+    ctx.stroke();
+    noGlow(ctx);
+    // armour seams
+    ctx.strokeStyle = 'rgba(255,90,47,0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-14, -26);
+    ctx.lineTo(-4, 0);
+    ctx.lineTo(-14, 26);
+    ctx.moveTo(10, -26);
+    ctx.lineTo(18, -9);
+    ctx.moveTo(10, 26);
+    ctx.lineTo(18, 9);
+    ctx.stroke();
+    // eye
+    glow(ctx, '#ffcf5a', 10);
+    ctx.fillStyle = '#ffcf5a';
+    ctx.beginPath();
+    ctx.ellipse(10, 0, 9, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    noGlow(ctx);
+    ctx.fillStyle = '#3a0c02';
+    ctx.beginPath();
+    ctx.ellipse(12, 0, 2.6, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Void Heart (final boss): a spiked magenta corona around a dark shell and a red core with a slit eye.
+  canvasTex(scene, TEX.voidHeart, 120, 120, (ctx) => {
+    ctx.translate(60, 60);
+    const spikes = 14;
+    ctx.beginPath();
+    for (let i = 0; i < spikes * 2; i++) {
+      const a = (i * Math.PI) / spikes;
+      const r = i % 2 === 0 ? 54 : 42;
+      ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#2a0630';
+    glow(ctx, PAL.magenta, 12);
+    ctx.strokeStyle = PAL.magenta;
+    ctx.lineWidth = 2.5;
+    ctx.fill();
+    ctx.stroke();
+    noGlow(ctx);
+    // shell
+    ctx.fillStyle = '#12020f';
+    ctx.strokeStyle = 'rgba(255,79,216,0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // core
+    const core = ctx.createRadialGradient(0, 0, 2, 0, 0, 22);
+    core.addColorStop(0, '#ffd1dc');
+    core.addColorStop(0.35, PAL.red);
+    core.addColorStop(1, '#4a0614');
+    glow(ctx, PAL.red, 14);
+    ctx.fillStyle = core;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.fill();
+    noGlow(ctx);
+    // slit pupil
+    ctx.fillStyle = '#16010a';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 3.2, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Spitter glob: amber blob with a hot core.
+  canvasTex(scene, TEX.spit, 20, 20, (ctx) => {
+    softDot(ctx, 10, 10, 10, PAL.amber, 0.95);
+    ctx.fillStyle = '#fff1c4';
+    ctx.beginPath();
+    ctx.arc(10, 10, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Boss orb: hot-pink ring with a white centre, readable against magenta enemies.
+  canvasTex(scene, TEX.orb, 18, 18, (ctx) => {
+    softDot(ctx, 9, 9, 9, PAL.hotPink, 0.85);
+    glow(ctx, PAL.hotPink, 4);
+    ctx.strokeStyle = '#ffd0e2';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(9, 9, 5, 0, Math.PI * 2);
+    ctx.stroke();
+    noGlow(ctx);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(9, 9, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Charge lane: white, tinted at use; strongest near the attacker, with bright edges. Origin at its left end.
+  canvasTex(scene, TEX.lane, 64, 16, (ctx) => {
+    const g = ctx.createLinearGradient(0, 0, 64, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0.55)');
+    g.addColorStop(1, 'rgba(255,255,255,0.12)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 2, 64, 12);
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillRect(0, 1, 64, 1.5);
+    ctx.fillRect(0, 13.5, 64, 1.5);
+  }, 0);
 }
 
 /** The Arc Slash crescent outline at outer radius R, pointing right, centred on the origin. */

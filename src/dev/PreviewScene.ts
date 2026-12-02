@@ -7,7 +7,7 @@ const FONT = 'ui-monospace, Menlo, Consolas, monospace';
 
 /**
  * Dev-only asset gallery (press G in a dev build): shows every texture at 1x and 3x,
- * a crowd sample to judge readability, and plays each sound with keys 1-9 and 0.
+ * a crowd sample to judge readability, and plays each sound with the key shown next to it.
  * Exists because M1 has no enemies, bolts or gems in play yet.
  */
 export class PreviewScene extends Phaser.Scene {
@@ -21,7 +21,7 @@ export class PreviewScene extends Phaser.Scene {
 
     this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, TEX.ground).setOrigin(0);
     this.add.rectangle(0, 0, GAME_WIDTH, 300, 0x04030a, 0.7).setOrigin(0);
-    label(GAME_WIDTH / 2, 12, 'ASSET PREVIEW  ·  G to close  ·  1-9, 0 play sounds', 16);
+    label(GAME_WIDTH / 2, 12, 'ASSET PREVIEW  ·  G to close  ·  press a key to play its sound', 16);
 
     const sprites = [TEX.player, TEX.drifter, TEX.swarmer, TEX.brute, TEX.bolt, TEX.gem, TEX.spark];
     sprites.forEach((key, i) => {
@@ -31,9 +31,13 @@ export class PreviewScene extends Phaser.Scene {
       label(x, 210, key);
     });
 
-    const sounds = Object.values(SFX);
-    label(GAME_WIDTH / 2, 250, sounds.map((k, i) => `${(i + 1) % 10} ${k.replace('sfx_', '')}`).join('   '), 14);
-    sounds.forEach((key, i) => this.input.keyboard!.on(`keydown-${['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'ZERO'][i]}`, () => playSfx(key)));
+    const keys = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'ZERO', 'Q', 'W', 'E', 'R', 'T', 'Y', 'U'];
+    const shown = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'Q', 'W', 'E', 'R', 'T', 'Y', 'U'];
+    const sounds = Object.values(SFX).slice(0, keys.length);
+    const names = sounds.map((k, i) => `${shown[i]} ${k.replace('sfx_', '')}`);
+    label(GAME_WIDTH / 2, 236, names.slice(0, 8).join('   '), 13);
+    label(GAME_WIDTH / 2, 256, names.slice(8).join('   '), 13);
+    sounds.forEach((key, i) => this.input.keyboard!.on(`keydown-${keys[i]}`, () => playSfx(key)));
 
     // Crowd sample: how a dense mix of enemies reads around the player, with gems and bolts.
     const rand = new Phaser.Math.RandomDataGenerator(['crowd']);

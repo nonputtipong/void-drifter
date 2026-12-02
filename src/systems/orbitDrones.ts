@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import { PAL, RING_TEX_RADIUS, TEX } from '../art/textures';
 import { SFX } from '../audio/sfx';
-import { DRIFTER } from '../data/enemies';
 import { type DroneLevel, ORBIT_DRONES } from '../data/weapons';
 import type { Enemy } from './enemies';
 import type { WeaponContext } from './weaponContext';
@@ -36,7 +35,6 @@ export class OrbitDrones {
 
     this.clockMs += delta;
     this.angle = (this.angle + (s.spinRadPerSec * delta) / 1000) % TAU;
-    const reach2 = (ORBIT_DRONES.hitRadius + DRIFTER.radius) ** 2;
     const n = this.drones.length;
     this.drones.forEach((d, i) => {
       const a = this.angle + (i * TAU) / n;
@@ -46,7 +44,7 @@ export class OrbitDrones {
       d.rotation += (SELF_SPIN * delta) / 1000;
       const hits = this.lastHit[i];
       for (const e of ctx.enemies.list) {
-        if (!e.active || (e.x - x) ** 2 + (e.y - y) ** 2 > reach2) continue;
+        if (!e.active || (e.x - x) ** 2 + (e.y - y) ** 2 > (ORBIT_DRONES.hitRadius + e.radius) ** 2) continue;
         if (this.clockMs - (hits.get(e) ?? -Infinity) < ORBIT_DRONES.hitIntervalMs) continue;
         hits.set(e, this.clockMs);
         ctx.hit(e, s.damage, x, y, SFX.zap);

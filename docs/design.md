@@ -18,6 +18,10 @@ Approved 2026-12-02. Change log: sound effects moved into the first version (was
   - **3:30 swarm event**
   - **4:30 final boss spawns.** Normal spawns thin out once it does.
   - HP and spawn rate also rise slightly over time.
+- **Spitters** keep their distance and spit slow, dodgeable globs.
+- **Mini-boss (Warden):** chases, then winds up, shows its charge lane, and dashes along it.
+- **Final boss (Void Heart):** fires telegraphed rings of slow bullets and summons drifters; below half HP it attacks faster.
+- **Win:** the moment the final boss dies.
 
 ## 2. Progression within a run
 - **XP:** enemies drop gems. Walk over them to collect, within an upgradable pickup radius. The XP curve aims for **15–20 levels per run**.

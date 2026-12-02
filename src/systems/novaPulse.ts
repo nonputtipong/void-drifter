@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 import { PAL, RING_TEX_RADIUS, TEX } from '../art/textures';
 import { SFX, playSfx } from '../audio/sfx';
-import { DRIFTER } from '../data/enemies';
 import { NOVA_PULSE, type NovaLevel } from '../data/weapons';
 import type { Enemy } from './enemies';
 import type { WeaponContext } from './weaponContext';
@@ -30,7 +29,7 @@ export class NovaPulse {
 
     this.cooldownMs = Math.max(0, this.cooldownMs - delta);
     if (this.cooldownMs > 0 || this.elapsedMs >= 0) return;
-    if (!ctx.enemies.nearest(ctx.x, ctx.y, this.stats.radius)) return; // hold it until something's in range
+    if (!ctx.enemies.anyWithin(ctx.x, ctx.y, this.stats.radius)) return; // hold it until something's in range
 
     this.elapsedMs = 0;
     this.pulseRadius = this.stats.radius;
@@ -51,7 +50,7 @@ export class NovaPulse {
 
     for (const e of ctx.enemies.list) {
       if (!e.active || this.hitThisPulse.has(e)) continue;
-      if ((e.x - ctx.x) ** 2 + (e.y - ctx.y) ** 2 > (r + DRIFTER.radius) ** 2) continue;
+      if ((e.x - ctx.x) ** 2 + (e.y - ctx.y) ** 2 > (r + e.radius) ** 2) continue;
       this.hitThisPulse.add(e);
       ctx.hit(e, this.pulseDamage, ctx.x, ctx.y, SFX.hit);
     }

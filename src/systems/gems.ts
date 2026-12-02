@@ -25,6 +25,15 @@ export class GemPool {
     g.magnet = false;
   }
 
+  /** Drops `count` gems scattered within `spread` px (bosses and tougher enemies drop several). */
+  dropBurst(x: number, y: number, count: number, spread: number) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = count > 1 ? Math.sqrt(Math.random()) * spread : 0;
+      this.drop(x + Math.cos(a) * r, y + Math.sin(a) * r);
+    }
+  }
+
   /** Moves pulled-in gems toward (px, py); returns how many were collected this frame. */
   update(delta: number, px: number, py: number, pickupRadius: number) {
     let collected = this.overflowXp;

@@ -23,6 +23,10 @@ export class UIScene extends Phaser.Scene {
   private setHp!: (ratio: number) => void;
   private setXp!: (ratio: number) => void;
   private levelText!: Phaser.GameObjects.Text;
+  private bossName!: Phaser.GameObjects.Text;
+  private bossBar!: Phaser.GameObjects.NineSlice[];
+  private setBossHp!: (ratio: number) => void;
+  private banner!: Phaser.GameObjects.Text;
   private mutedTag!: Phaser.GameObjects.Text;
   private pauseLayer!: Phaser.GameObjects.Container;
   private hud: HudElement[] = [];
@@ -61,7 +65,19 @@ export class UIScene extends Phaser.Scene {
       .setOrigin(0.5);
     this.tweens.add({ targets: hint, alpha: 0, delay: 6000, duration: 1200 });
 
+    // Boss HP bar under the timer, only while a boss is alive.
+    const bossW = 460;
+    const before = this.children.list.length;
+    this.setBossHp = this.makeBar((W - bossW) / 2, 100, bossW, 0xff3d8a);
+    this.bossBar = this.children.list.slice(before) as Phaser.GameObjects.NineSlice[];
+    this.bossName = this.add.text(W / 2, 92, '', textStyle(13, '#ffb3d9')).setOrigin(0.5, 1);
+
     this.hud = this.children.list.slice() as HudElement[];
+
+    // Event banners (boss arrivals, swarm): fade in, hold, fade out. Not part of the HUD hit area.
+    this.banner = this.add.text(W / 2, 168, '', textStyle(34)).setOrigin(0.5).setAlpha(0);
+    this.game.events.on('banner', this.showBanner, this);
+    this.events.once('shutdown', () => this.game.events.off('banner', this.showBanner, this));
 
     this.pauseLayer = this.add
       .container(0, 0, [
@@ -99,6 +115,27 @@ export class UIScene extends Phaser.Scene {
 
     this.setXp((this.registry.get('xp') as number) / (this.registry.get('xpNext') as number));
     this.levelText.setText(`LV ${this.registry.get('level')}`);
+
+    const boss = this.registry.get('boss') as { name: string; hp: number; maxHp: number } | null;
+    this.bossName.setVisible(!!boss);
+    this.bossBar.forEach((b) => b.setVisible(!!boss));
+    if (boss) {
+      this.bossName.setText(boss.name);
+      this.setBossHp(boss.hp / boss.maxHp);
+    }
+  }
+
+  private showBanner(text: string, color: string) {
+    this.tweens.killTweensOf(this.banner);
+    this.banner.setText(text).setColor(color).setShadow(0, 0, color, 14, false, true).setAlpha(0).setScale(0.9);
+    this.tweens.chain({
+      targets: this.banner,
+      tweens: [
+        { alpha: 1, scale: 1, duration: 260, ease: 'Back.Out' },
+        { alpha: 1, duration: 1700 },
+        { alpha: 0, duration: 500 },
+      ],
+    });
   }
 
   /** Esc pause and the dev gallery stay out of the way of these overlays (which pause Game themselves). */

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { generateTextures } from '../art/textures';
+import { generateHostileTextures, generateTextures } from '../art/textures';
 import { registerSfx } from '../audio/sfx';
 
 export class BootScene extends Phaser.Scene {
@@ -12,6 +12,7 @@ export class BootScene extends Phaser.Scene {
 
   create() {
     generateTextures(this);
+    generateHostileTextures(this);
     registerSfx(this.game);
     this.scene.start('Game');
   }

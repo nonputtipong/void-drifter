@@ -6,7 +6,7 @@ for (const key of Object.values(SFX)) {
     const sr = 48000;
     const data = renderSfx(key, sr);
     expect(data.length).toBeGreaterThan(sr * 0.02);
-    expect(data.length).toBeLessThan(sr * 0.5);
+    expect(data.length).toBeLessThan(sr * 1.2); // catches accidentally huge buffers
 
     let peak = 0;
     for (const s of data) {

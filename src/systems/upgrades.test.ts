@@ -113,7 +113,7 @@ test('every level of every weapon has card text', () => {
   }
 });
 
-test('XP curve rises and puts level 16-20 at a few hundred XP', () => {
+test('XP curve rises and puts level 16-20 within one run of XP', () => {
   let total = 0;
   const totalTo: number[] = [];
   for (let l = 1; l < 20; l++) {
@@ -121,6 +121,7 @@ test('XP curve rises and puts level 16-20 at a few hundred XP', () => {
     total += xpToNext(l);
     totalTo[l + 1] = total;
   }
-  expect(totalTo[16]).toBeGreaterThan(200);
-  expect(totalTo[20]).toBeLessThan(500);
+  // Measured: a bot run that walked to every gem collected ~650 XP by 5:00. That should land in 16-20.
+  expect(totalTo[16]).toBeLessThan(650);
+  expect(totalTo[20]).toBeGreaterThan(650);
 });

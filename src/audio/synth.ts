@@ -14,6 +14,11 @@ export const SFX = {
   slash: 'sfx_slash',
   zap: 'sfx_zap',
   nova: 'sfx_nova',
+  spit: 'sfx_spit',
+  charge: 'sfx_charge',
+  roar: 'sfx_roar',
+  volley: 'sfx_volley',
+  victory: 'sfx_victory',
 } as const;
 
 export type SfxKey = (typeof SFX)[keyof typeof SFX];
@@ -187,6 +192,73 @@ const RECIPES: Record<SfxKey, (sr: number) => Float32Array> = {
       const air = lp(rnd()) * Math.min(1, t / 0.02) * Math.exp(-t * 7) * 1.6;
       const shimmer = Math.sin(TAU * sh) * (0.5 + 0.5 * Math.sin(TAU * 28 * t)) * Math.exp(-t * 6) * 0.18;
       return thump + air + shimmer;
+    });
+  },
+
+  // Spitter: a wet plop, a quick downward blip through a little noise.
+  [SFX.spit]: (sr) => {
+    let ph = 0;
+    const rnd = noise(7);
+    const lp = lowpass(1600, sr);
+    return render(0.16, sr, 0.42, (t, dt) => {
+      ph += sweep(620, 180, t, 0.12) * dt;
+      return Math.sin(TAU * ph) * Math.exp(-t * 22) + lp(rnd()) * Math.exp(-t * 40) * 0.6;
+    });
+  },
+
+  // Charge-up warning (Warden wind-up, Void Heart volley, swarm): a rising, pulsing whine.
+  [SFX.charge]: (sr) => {
+    let ph = 0;
+    return render(0.62, sr, 0.42, (t, dt) => {
+      ph += sweep(180, 720, t, 0.6) * dt;
+      const pulse = 0.6 + 0.4 * Math.sin(TAU * (8 + 14 * t) * t);
+      const env = Math.min(1, t / 0.1) * (t > 0.55 ? Math.max(0, 1 - (t - 0.55) / 0.07) : 1);
+      return Math.tanh(2 * Math.sin(TAU * ph) + 0.6 * Math.sin(TAU * ph * 1.5)) * pulse * env;
+    });
+  },
+
+  // Boss roar: a low, growling saw with a rumble of noise, rising then sinking.
+  [SFX.roar]: (sr) => {
+    let ph = 0;
+    const rnd = noise(8);
+    const lp = lowpass(700, sr);
+    const lp2 = lowpass(380, sr);
+    return render(0.95, sr, 0.7, (t, dt) => {
+      const f = t < 0.25 ? sweep(55, 85, t, 0.25) : sweep(85, 40, t - 0.25, 0.7);
+      ph += f * dt;
+      const saw = 2 * (ph % 1) - 1;
+      const growl = 0.7 + 0.3 * Math.sin(TAU * 23 * t);
+      const env = Math.min(1, t / 0.08) * Math.exp(-Math.max(0, t - 0.3) * 4);
+      return (lp(Math.tanh(3 * saw)) * growl + lp2(rnd()) * 0.8) * env;
+    });
+  },
+
+  // Void Heart volley: a bright burst that spreads out, several detuned blips falling together.
+  [SFX.volley]: (sr) => {
+    const phases = [0, 0, 0];
+    const rnd = noise(9);
+    return render(0.32, sr, 0.45, (t, dt) => {
+      let s = 0;
+      [1.0, 1.26, 1.5].forEach((m, i) => {
+        phases[i] += sweep(900 * m, 300 * m, t, 0.3) * dt;
+        s += Math.sin(TAU * phases[i]);
+      });
+      return (s / 3) * Math.exp(-t * 11) + rnd() * Math.exp(-t * 60) * 0.3;
+    });
+  },
+
+  // Victory: a rising major arpeggio that lands on a held chord (C5 E5 G5 C6).
+  [SFX.victory]: (sr) => {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    return render(1.15, sr, 0.5, (t) => {
+      let s = 0;
+      notes.forEach((f, i) => {
+        const lt = t - i * 0.09;
+        if (lt < 0) return;
+        const env = Math.min(1, lt / 0.01) * Math.exp(-lt * 2.6);
+        s += (Math.sin(TAU * f * lt) + 0.3 * Math.sin(TAU * 2 * f * lt) + 0.1 * Math.sin(TAU * 3 * f * lt)) * env;
+      });
+      return s;
     });
   },
 
