@@ -35,6 +35,9 @@ export const TEX = {
   spit: 'proj_spit',
   orb: 'proj_orb',
   lane: 'fx_lane',
+  coin: 'ui_coin',
+  iconHull: 'icon_hull_plating',
+  iconUplink: 'icon_data_uplink',
 } as const;
 
 /** Friendly things are cool colours (cyan/green), hostile things are warm (magenta/orange/red). */
@@ -851,4 +854,89 @@ function crescent(ctx: CanvasRenderingContext2D, R: number, thickness: number) {
   ctx.arc(0, 0, R, -outer, outer);
   ctx.arc(cx, 0, r, inner, -inner, true);
   ctx.closePath();
+}
+
+/** M5 meta art: the coin, and Shop icons for the two stats that have no passive icon to share. */
+export function generateMetaTextures(scene: Phaser.Scene) {
+  // Coin: a gold disc with a hexagonal inner rim, a crisp edge and a small highlight.
+  canvasTex(scene, TEX.coin, 20, 20, (ctx) => {
+    ctx.translate(10, 10);
+    const g = ctx.createLinearGradient(-8, -8, 8, 8);
+    g.addColorStop(0, '#fff0a8');
+    g.addColorStop(0.5, PAL.yellow);
+    g.addColorStop(1, '#c77a12');
+    glow(ctx, PAL.amber, 5);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    noGlow(ctx);
+    ctx.strokeStyle = '#7a4306';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI / 6 + (i * Math.PI) / 3;
+      ctx.lineTo(Math.cos(a) * 5, Math.sin(a) * 5);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.arc(-3, -3.5, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }, 6);
+
+  // Hull Plating: a shield in HP pink with a plus.
+  canvasTex(scene, TEX.iconHull, 40, 40, (ctx) => {
+    const hp = '#ff4f7a';
+    ctx.beginPath();
+    ctx.moveTo(20, 4);
+    ctx.lineTo(33, 9);
+    ctx.quadraticCurveTo(33, 27, 20, 36);
+    ctx.quadraticCurveTo(7, 27, 7, 9);
+    ctx.closePath();
+    ctx.fillStyle = '#2e0c18';
+    glow(ctx, hp, 6);
+    ctx.strokeStyle = hp;
+    ctx.lineWidth = 2.5;
+    ctx.fill();
+    ctx.stroke();
+    noGlow(ctx);
+    ctx.fillStyle = '#ffe1ea';
+    ctx.fillRect(18, 12, 4, 15);
+    ctx.fillRect(12.5, 17.5, 15, 4);
+  });
+
+  // Data Uplink: an XP-cyan diamond with a rising chevron above it.
+  canvasTex(scene, TEX.iconUplink, 40, 40, (ctx) => {
+    ctx.beginPath();
+    ctx.moveTo(20, 13);
+    ctx.lineTo(30, 24);
+    ctx.lineTo(20, 35);
+    ctx.lineTo(10, 24);
+    ctx.closePath();
+    ctx.fillStyle = '#082a33';
+    glow(ctx, PAL.cyan, 6);
+    ctx.strokeStyle = PAL.cyan;
+    ctx.lineWidth = 2.5;
+    ctx.fill();
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(13, 9);
+    ctx.lineTo(20, 4);
+    ctx.lineTo(27, 9);
+    ctx.stroke();
+    noGlow(ctx);
+    ctx.fillStyle = '#e6fdff';
+    ctx.beginPath();
+    ctx.moveTo(20, 18);
+    ctx.lineTo(25, 24);
+    ctx.lineTo(20, 30);
+    ctx.lineTo(15, 24);
+    ctx.closePath();
+    ctx.fill();
+  });
 }

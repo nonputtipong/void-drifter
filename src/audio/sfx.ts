@@ -30,6 +30,7 @@ const MIN_GAP_MS: Partial<Record<SfxKey, number>> = {
   [SFX.death]: 35,
   [SFX.pickup]: 30,
   [SFX.zap]: 50,
+  [SFX.uiClick]: 30, // a button that also toggles pause would otherwise click twice
 };
 const lastPlayedAt = new Map<SfxKey, number>();
 
@@ -53,8 +54,12 @@ export function isMuted() {
   return muted;
 }
 
+export function setMuted(on: boolean) {
+  muted = on;
+  if (sound) sound.mute = on;
+}
+
 export function toggleMute() {
-  muted = !muted;
-  if (sound) sound.mute = muted;
+  setMuted(!muted);
   return muted;
 }

@@ -19,6 +19,8 @@ export const SFX = {
   roar: 'sfx_roar',
   volley: 'sfx_volley',
   victory: 'sfx_victory',
+  purchase: 'sfx_purchase',
+  deny: 'sfx_deny',
 } as const;
 
 export type SfxKey = (typeof SFX)[keyof typeof SFX];
@@ -259,6 +261,31 @@ const RECIPES: Record<SfxKey, (sr: number) => Float32Array> = {
         s += (Math.sin(TAU * f * lt) + 0.3 * Math.sin(TAU * 2 * f * lt) + 0.1 * Math.sin(TAU * 3 * f * lt)) * env;
       });
       return s;
+    });
+  },
+
+  // Shop purchase: two bright bell-like coin pings, a fifth apart.
+  [SFX.purchase]: (sr) => {
+    const notes = [1567.98, 2349.32];
+    return render(0.36, sr, 0.42, (t) => {
+      let s = 0;
+      notes.forEach((f, i) => {
+        const lt = t - i * 0.06;
+        if (lt < 0) return;
+        const env = Math.min(1, lt / 0.003) * Math.exp(-lt * 11);
+        s += (Math.sin(TAU * f * lt) + 0.35 * Math.sin(TAU * 2.76 * f * lt) * Math.exp(-lt * 30)) * env;
+      });
+      return s;
+    });
+  },
+
+  // Can't afford: a short low double buzz.
+  [SFX.deny]: (sr) => {
+    const lp = lowpass(1400, sr);
+    return render(0.2, sr, 0.35, (t) => {
+      const gate = t < 0.07 || (t > 0.1 && t < 0.17) ? 1 : 0;
+      const sq = Math.sign(Math.sin(TAU * 150 * t)) * 0.6 + Math.sin(TAU * 151 * t);
+      return lp(sq * gate);
     });
   },
 

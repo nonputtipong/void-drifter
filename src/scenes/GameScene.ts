@@ -18,6 +18,10 @@ import { EnemyShots, type Shot } from '../systems/enemyShots';
 import { GemPool } from '../systems/gems';
 import { type Levels, type Stats, type UpgradeId, computeStats, describeUpgrade, rollChoices, startingLevels } from '../systems/upgrades';
 import { xpToNext } from '../systems/xp';
+import { COIN_VALUE, WIN_BONUS } from '../data/meta';
+import { type MetaBonus, metaBonus } from '../systems/meta';
+import { loadSave, updateSave } from '../systems/save';
+import type { GameOverData } from './GameOverScene';
 import type { LevelUpData } from './LevelUpScene';
 import type { UIScene } from './UIScene';
 
@@ -53,6 +57,9 @@ export class GameScene extends Phaser.Scene {
   private xp = 0;
   private level = 1;
   private pendingLevelUps = 0;
+  private bonus!: MetaBonus;
+  private coins = 0;
+  private banked = false;
 
   constructor() {
     super('Game');
@@ -70,7 +77,11 @@ export class GameScene extends Phaser.Scene {
     this.pendingLevelUps = 0;
     this.facing = 0;
     this.bosses = [];
-    this.registry.set({ runTimeMs: 0, hp: PLAYER_MAX_HP, maxHp: PLAYER_MAX_HP, xp: 0, xpNext: xpToNext(1), level: 1, boss: null });
+    this.coins = 0;
+    this.banked = false;
+    this.bonus = metaBonus(loadSave().ranks);
+    const maxHp = Math.round(PLAYER_MAX_HP * (1 + this.bonus.maxHp));
+    this.registry.set({ runTimeMs: 0, hp: maxHp, maxHp, xp: 0, xpNext: xpToNext(1), level: 1, boss: null, coins: 0 });
 
     // Endless floor: a screen-sized tile sprite pinned to the camera, scrolled with it.
     this.ground = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, TEX.ground).setOrigin(0).setScrollFactor(0);
@@ -217,7 +228,7 @@ export class GameScene extends Phaser.Scene {
     const collected = this.gems.update(delta, this.player.x, this.player.y, this.stats.pickupRadius);
     if (collected > 0) {
       playSfx(SFX.pickup);
-      this.gainXp(collected);
+      this.gainXp(collected * (1 + this.bonus.xpGain));
     }
     if (this.pendingLevelUps > 0) this.openLevelUp();
 
@@ -289,7 +300,7 @@ export class GameScene extends Phaser.Scene {
     }
     const data: LevelUpData = {
       level: this.level - this.pendingLevelUps + 1,
-      choices: choices.map((id) => ({ id, ...describeUpgrade(id, this.levels) })),
+      choices: choices.map((id) => ({ id, ...describeUpgrade(id, this.levels, this.bonus) })),
       pick: (id) => this.applyUpgrade(id),
     };
     this.pendingLevelUps--;
@@ -303,7 +314,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private applyStats() {
-    this.stats = computeStats(this.levels);
+    this.stats = computeStats(this.levels, this.bonus);
     this.plasmaBolt.stats = this.stats.plasmaBolt;
     this.arcSlash.stats = this.stats.arcSlash;
     this.orbitDrones.stats = this.stats.orbitDrones;
@@ -322,6 +333,7 @@ export class GameScene extends Phaser.Scene {
     const killed = this.enemies.damage(enemy, damage, fromX, fromY);
     if (killed) {
       this.kills++;
+      this.addCoins(COIN_VALUE[enemy.kind]);
       const boss = enemy.stats.boss;
       this.deathBurst.explode(boss ? 60 : 10, enemy.x, enemy.y);
       this.gems.dropBurst(enemy.x, enemy.y, enemy.stats.gems, boss ? 70 : 10);
@@ -378,13 +390,36 @@ export class GameScene extends Phaser.Scene {
     this.dead = true; // the run is over either way: stop updates, keep the final frame on screen
     this.player.setVelocity(0, 0);
     playSfx(SFX.victory);
+    this.addCoins(WIN_BONUS);
     this.endRun(true);
+  }
+
+  private addCoins(n: number) {
+    this.coins += n;
+    this.registry.set('coins', this.coins);
+  }
+
+  /** Adds this run's coins to the save, once, however the run ends. Returns the new banked total. */
+  private bank() {
+    if (!this.banked) {
+      this.banked = true;
+      return updateSave((s) => ({ coins: s.coins + this.coins })).coins;
+    }
+    return loadSave().coins;
+  }
+
+  /** Pause menu's Quit: the run's coins still count. */
+  quitToMenu() {
+    this.bank();
+    this.scene.stop('UI');
+    this.scene.start('Menu'); // stops this scene
   }
 
   private endRun(won: boolean) {
     this.trail.emitting = false;
     this.registry.set('boss', null);
-    this.scene.launch('GameOver', { won, timeMs: this.elapsedMs, kills: this.kills });
+    const data: GameOverData = { won, timeMs: this.elapsedMs, kills: this.kills, coins: this.coins, totalCoins: this.bank() };
+    this.scene.launch('GameOver', data);
     this.scene.pause();
   }
 }

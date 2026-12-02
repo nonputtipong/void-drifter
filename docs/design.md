@@ -47,9 +47,10 @@ Approved 2026-12-02. Change log: sound effects moved into the first version (was
 - **Evolutions:** not in the first version. The data format leaves room for them later.
 
 ## 3. Meta-progression
-- **Coins:** earned from kills, the mini-boss and the boss.
+- **Coins:** counted automatically from kills, with big lumps for the mini-boss and boss and a bonus for winning; shown in the HUD and banked when the run ends, even on death.
 - **Shop:** between runs, **5 permanent stat upgrades**: max HP, damage, move speed, pickup radius, XP gain. A few ranks each; price rises per rank.
 - **Save:** shop progress in `localStorage`.
+- **Menus:** title screen (Play, Shop), end screen (Retry, Shop, Menu), and the Esc pause screen (Resume, Quit to menu, which banks the run's coins). Mouse/touch and keyboard everywhere.
 
 ## 4. Art, theme and sound
 - **Theme:** cosmic, neon on a dark background.

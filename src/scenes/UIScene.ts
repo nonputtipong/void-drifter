@@ -2,10 +2,13 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { BAR_SLICE, PAL, TEX } from '../art/textures';
 import { SFX, isMuted, playSfx, toggleMute } from '../audio/sfx';
+import { updateSave } from '../systems/save';
+import { focusList, makeButton } from '../ui/menu';
+import type { GameScene } from './GameScene';
 
 const FONT = 'ui-monospace, Menlo, Consolas, monospace';
 
-type HudElement = Phaser.GameObjects.Text | Phaser.GameObjects.NineSlice;
+type HudElement = Phaser.GameObjects.Text | Phaser.GameObjects.NineSlice | Phaser.GameObjects.Image;
 
 export function textStyle(size: number, color: string = PAL.white): Phaser.Types.GameObjects.Text.TextStyle {
   return { fontFamily: FONT, fontSize: `${size}px`, color, stroke: '#05040c', strokeThickness: 4 };
@@ -28,7 +31,9 @@ export class UIScene extends Phaser.Scene {
   private setBossHp!: (ratio: number) => void;
   private banner!: Phaser.GameObjects.Text;
   private mutedTag!: Phaser.GameObjects.Text;
-  private pauseLayer!: Phaser.GameObjects.Container;
+  private coinText!: Phaser.GameObjects.Text;
+  private pauseLayer: Phaser.GameObjects.Container | null = null;
+  private pauseMenu: { destroy: () => void } | null = null;
   private hud: HudElement[] = [];
 
   constructor() {
@@ -53,6 +58,10 @@ export class UIScene extends Phaser.Scene {
 
     this.setHp = this.makeBar(16, 40, 220, PAL.hp);
     this.hpText = this.add.text(26, 50, '', textStyle(12)).setOrigin(0, 0.5);
+
+    // Coins counted this run, banked when it ends.
+    this.add.image(26, 76, TEX.coin);
+    this.coinText = this.add.text(42, 76, '0', textStyle(14, PAL.yellow)).setOrigin(0, 0.5);
 
     this.timer = this.add.text(W / 2, 58, '00:00', textStyle(30)).setOrigin(0.5);
     this.timer.setShadow(0, 0, PAL.cyan, 10, false, true);
@@ -79,13 +88,8 @@ export class UIScene extends Phaser.Scene {
     this.game.events.on('banner', this.showBanner, this);
     this.events.once('shutdown', () => this.game.events.off('banner', this.showBanner, this));
 
-    this.pauseLayer = this.add
-      .container(0, 0, [
-        this.add.rectangle(0, 0, W, GAME_HEIGHT, 0x04030a, 0.6).setOrigin(0),
-        this.add.text(W / 2, GAME_HEIGHT / 2 - 16, 'PAUSED', textStyle(48, PAL.cyan)).setOrigin(0.5),
-        this.add.text(W / 2, GAME_HEIGHT / 2 + 30, 'Esc to resume', textStyle(16, '#9fb3d9')).setOrigin(0.5),
-      ])
-      .setVisible(false);
+    this.pauseLayer = null;
+    this.pauseMenu = null;
 
     const kb = this.input.keyboard!;
     kb.on('keydown-ESC', () => {
@@ -94,6 +98,7 @@ export class UIScene extends Phaser.Scene {
     kb.on('keydown-M', () => {
       const muted = toggleMute();
       this.mutedTag.setVisible(muted);
+      updateSave(() => ({ muted }));
       playSfx(SFX.uiClick); // audible only when unmuting
     });
     if (import.meta.env.DEV) {
@@ -115,6 +120,7 @@ export class UIScene extends Phaser.Scene {
 
     this.setXp((this.registry.get('xp') as number) / (this.registry.get('xpNext') as number));
     this.levelText.setText(`LV ${this.registry.get('level')}`);
+    this.coinText.setText(`${this.registry.get('coins')}`);
 
     const boss = this.registry.get('boss') as { name: string; hp: number; maxHp: number } | null;
     this.bossName.setVisible(!!boss);
@@ -144,11 +150,29 @@ export class UIScene extends Phaser.Scene {
   }
 
   private togglePause() {
-    const paused = this.scene.isPaused('Game');
-    if (paused) this.scene.resume('Game');
-    else this.scene.pause('Game');
-    this.pauseLayer.setVisible(!paused);
+    if (this.scene.isPaused('Game')) {
+      this.scene.resume('Game');
+      // Built per pause and destroyed after, so no hidden interactive objects sit over the game.
+      this.pauseMenu?.destroy();
+      this.pauseLayer?.destroy();
+      this.pauseLayer = this.pauseMenu = null;
+      playSfx(SFX.uiClick);
+      return;
+    }
+    this.scene.pause('Game');
     playSfx(SFX.uiClick);
+    const W = GAME_WIDTH;
+    const H = GAME_HEIGHT;
+    const resume = makeButton(this, W / 2, H / 2 + 20, 'RESUME', () => this.togglePause());
+    const quit = makeButton(this, W / 2, H / 2 + 88, 'QUIT TO MENU', () => (this.scene.get('Game') as GameScene).quitToMenu());
+    this.pauseLayer = this.add.container(0, 0, [
+      this.add.rectangle(0, 0, W, H, 0x04030a, 0.6).setOrigin(0),
+      this.add.text(W / 2, H / 2 - 70, 'PAUSED', textStyle(48, PAL.cyan)).setOrigin(0.5).setShadow(0, 0, PAL.cyan, 14, false, true),
+      resume.container,
+      quit.container,
+      this.add.text(W / 2, H / 2 + 150, 'Quitting keeps the coins from this run', textStyle(14, '#7f93b8')).setOrigin(0.5),
+    ]);
+    this.pauseMenu = focusList(this, [resume.item, quit.item]);
   }
 
   /** A frame + tinted fill; returns a setter taking a 0..1 ratio. */

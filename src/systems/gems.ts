@@ -1,17 +1,21 @@
 import Phaser from 'phaser';
 import { TEX } from '../art/textures';
+import { nearest } from './targeting';
 
 const MAGNET_SPEED = 420; // px per second once a gem is pulled in
 const COLLECT_DIST = 18;
 
 class Gem extends Phaser.GameObjects.Image {
   magnet = false;
+  value = 1;
 }
+
+/** Merged gems grow a little with their value, so a big one reads as worth chasing. */
+export const gemScale = (value: number) => Math.min(1.7, 1 + 0.15 * Math.log2(value));
 
 /** XP gems. Plain images (no physics): a distance check per gem is all they need. */
 export class GemPool {
   private group: Phaser.GameObjects.Group;
-  private overflowXp = 0;
 
   constructor(scene: Phaser.Scene, maxSize: number) {
     this.group = scene.add.group({ classType: Gem, maxSize });
@@ -19,10 +23,15 @@ export class GemPool {
 
   drop(x: number, y: number) {
     const g = this.group.get(x, y, TEX.gem) as Gem | null;
-    // shortcut: a full pool turns the gem straight into XP; gem merging (M5) replaces this
-    if (!g) return void this.overflowXp++;
-    g.setActive(true).setVisible(true).setDepth(4);
+    if (!g) {
+      // Too many gems: fold this one into the nearest, so no XP is lost and the count stays capped.
+      const into = nearest(x, y, this.group.getChildren() as Gem[], Infinity);
+      if (into) into.setScale(gemScale(++into.value));
+      return;
+    }
+    g.setActive(true).setVisible(true).setDepth(4).setScale(1);
     g.magnet = false;
+    g.value = 1;
   }
 
   /** Drops `count` gems scattered within `spread` px (bosses and tougher enemies drop several). */
@@ -34,10 +43,9 @@ export class GemPool {
     }
   }
 
-  /** Moves pulled-in gems toward (px, py); returns how many were collected this frame. */
+  /** Moves pulled-in gems toward (px, py); returns the XP collected this frame. */
   update(delta: number, px: number, py: number, pickupRadius: number) {
-    let collected = this.overflowXp;
-    this.overflowXp = 0;
+    let collected = 0;
     const step = (MAGNET_SPEED * delta) / 1000;
     for (const g of this.group.getChildren() as Gem[]) {
       if (!g.active) continue;
@@ -46,7 +54,7 @@ export class GemPool {
       const d = Math.hypot(dx, dy);
       if (d <= COLLECT_DIST) {
         this.group.killAndHide(g);
-        collected++;
+        collected += g.value;
         continue;
       }
       if (d <= pickupRadius) g.magnet = true; // once pulled, it keeps coming even if you walk away

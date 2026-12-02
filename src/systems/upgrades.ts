@@ -8,6 +8,7 @@ import {
   WEAPONS,
   type WeaponId,
 } from '../data/weapons';
+import { type MetaBonus, NO_BONUS } from './meta';
 
 export type UpgradeId = WeaponId | PassiveId;
 export type Levels = Record<UpgradeId, number>;
@@ -47,27 +48,27 @@ export const startingLevels = (): Levels => ({
   tractorField: 0,
 });
 
-/** Applies Power Core (damage) and Overclock (cooldown) to one weapon's level stats. */
-function scaled<T extends { damage: number; cooldownMs?: number }>(s: T, lv: Levels): T {
-  const out = { ...s, damage: Math.round(s.damage * (1 + PASSIVES.powerCore.perLevel * lv.powerCore)) };
+/** Applies Power Core and the Shop's damage bonus, and Overclock (cooldown), to one weapon's level stats. */
+function scaled<T extends { damage: number; cooldownMs?: number }>(s: T, lv: Levels, bonus: MetaBonus): T {
+  const out = { ...s, damage: Math.round(s.damage * (1 + PASSIVES.powerCore.perLevel * lv.powerCore + bonus.damage)) };
   if (s.cooldownMs !== undefined) out.cooldownMs = Math.round(s.cooldownMs * (1 - PASSIVES.overclock.perLevel * lv.overclock));
   return out;
 }
 
 /** A weapon's current stats, or null if it isn't owned. */
-function weapon<T extends { damage: number; cooldownMs?: number }>(table: readonly T[], level: number, lv: Levels) {
-  return level > 0 ? scaled(table[level - 1], lv) : null;
+function weapon<T extends { damage: number; cooldownMs?: number }>(table: readonly T[], level: number, lv: Levels, bonus: MetaBonus) {
+  return level > 0 ? scaled(table[level - 1], lv, bonus) : null;
 }
 
-/** Everything the run's upgrades change, derived from item levels. */
-export function computeStats(lv: Levels) {
+/** Everything the run's upgrades change, derived from item levels plus the Shop's permanent bonuses. */
+export function computeStats(lv: Levels, bonus: MetaBonus = NO_BONUS) {
   return {
-    moveSpeed: PLAYER_SPEED * (1 + PASSIVES.thrusters.perLevel * lv.thrusters),
-    pickupRadius: BASE_PICKUP_RADIUS * (1 + PASSIVES.tractorField.perLevel * lv.tractorField),
-    plasmaBolt: weapon(PLASMA_BOLT_LEVELS, lv.plasmaBolt, lv),
-    arcSlash: weapon(ARC_SLASH_LEVELS, lv.arcSlash, lv),
-    orbitDrones: weapon(ORBIT_DRONES_LEVELS, lv.orbitDrones, lv),
-    novaPulse: weapon(NOVA_PULSE_LEVELS, lv.novaPulse, lv),
+    moveSpeed: PLAYER_SPEED * (1 + PASSIVES.thrusters.perLevel * lv.thrusters + bonus.moveSpeed),
+    pickupRadius: BASE_PICKUP_RADIUS * (1 + PASSIVES.tractorField.perLevel * lv.tractorField + bonus.pickupRadius),
+    plasmaBolt: weapon(PLASMA_BOLT_LEVELS, lv.plasmaBolt, lv, bonus),
+    arcSlash: weapon(ARC_SLASH_LEVELS, lv.arcSlash, lv, bonus),
+    orbitDrones: weapon(ORBIT_DRONES_LEVELS, lv.orbitDrones, lv, bonus),
+    novaPulse: weapon(NOVA_PULSE_LEVELS, lv.novaPulse, lv, bonus),
   };
 }
 
@@ -101,7 +102,7 @@ const STAT_TEXT: Record<string, (a: number, b: number, id: WeaponId) => string> 
  * Card text for taking `id` from its current level to the next. Weapon numbers include the
  * passives you own (Power Core, Overclock), so "+7 damage" is what you'll actually get.
  */
-export function describeUpgrade(id: UpgradeId, lv: Levels) {
+export function describeUpgrade(id: UpgradeId, lv: Levels, bonus: MetaBonus = NO_BONUS) {
   const currentLevel = lv[id];
   const next = currentLevel + 1;
   const levelText = currentLevel === 0 ? 'NEW' : `Lv ${currentLevel} → ${next}`;
@@ -109,8 +110,8 @@ export function describeUpgrade(id: UpgradeId, lv: Levels) {
     const table = LEVEL_TABLES[id];
     let effect = WEAPONS[id].blurb;
     if (currentLevel > 0) {
-      const a: Record<string, number> = scaled(table[currentLevel - 1], lv);
-      const b: Record<string, number> = scaled(table[next - 1], lv);
+      const a: Record<string, number> = scaled(table[currentLevel - 1], lv, bonus);
+      const b: Record<string, number> = scaled(table[next - 1], lv, bonus);
       effect = Object.keys(b)
         .filter((k) => b[k] !== a[k])
         .map((k) => STAT_TEXT[k](a[k], b[k], id))
