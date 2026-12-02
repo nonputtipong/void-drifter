@@ -24,7 +24,8 @@ Approved 2026-12-02. Change log: sound effects moved into the first version (was
 - **Win:** the moment the final boss dies.
 
 ## 2. Progression within a run
-- **XP:** enemies drop gems. Walk over them to collect, within an upgradable pickup radius. The XP curve aims for **15–20 levels per run**.
+- **XP:** enemies drop gems. Walk over them to collect, within an upgradable pickup radius. The XP curve aims for **15–20 levels per run**. The first six levels are cheaper (2, 4, 7, 11, 16, 22 XP), so the opening minute gives several picks; from level 7 it is 4 XP more per level.
+- **Medkits:** enemies sometimes drop one (tougher enemies more often; the Warden always). It heals 25% of max HP, capped at max, and uses the same pickup radius and magnet as gems. At full HP it stays on the ground for later.
 - **Level-up:** the game pauses and shows **3 random cards**. A card adds a new item or levels up one you have. Items go up to **level 5**. **4 weapon slots** and **4 passive slots**.
 - **Weapons:**
 

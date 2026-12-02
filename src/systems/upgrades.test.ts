@@ -125,3 +125,12 @@ test('XP curve rises and puts level 16-20 within one run of XP', () => {
   expect(totalTo[16]).toBeLessThan(650);
   expect(totalTo[20]).toBeGreaterThan(650);
 });
+
+test('early levels are cheaper; from level 7 the curve is the original 4 per level', () => {
+  expect(xpToNext(1)).toBe(2);
+  let total = 0;
+  for (let l = 1; l < 5; l++) total += xpToNext(l);
+  expect(total).toBeLessThanOrEqual(24); // level 5 costs what level 4 used to (24 XP)
+  for (let l = 7; l < 30; l++) expect(xpToNext(l)).toBe(4 + 4 * (l - 1));
+  for (let l = 1; l < 7; l++) expect(xpToNext(l)).toBeLessThan(4 * l);
+});

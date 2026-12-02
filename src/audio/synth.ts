@@ -21,6 +21,7 @@ export const SFX = {
   victory: 'sfx_victory',
   purchase: 'sfx_purchase',
   deny: 'sfx_deny',
+  heal: 'sfx_heal',
 } as const;
 
 export type SfxKey = (typeof SFX)[keyof typeof SFX];
@@ -286,6 +287,18 @@ const RECIPES: Record<SfxKey, (sr: number) => Float32Array> = {
       const gate = t < 0.07 || (t > 0.1 && t < 0.17) ? 1 : 0;
       const sq = Math.sign(Math.sin(TAU * 150 * t)) * 0.6 + Math.sin(TAU * 151 * t);
       return lp(sq * gate);
+    });
+  },
+
+  // Medkit: a soft, warm rising shimmer (a sine gliding up a fifth with a gentle octave sparkle).
+  [SFX.heal]: (sr) => {
+    let ph = 0;
+    return render(0.34, sr, 0.4, (t, dt) => {
+      const f = sweep(523.25, 783.99, t, 0.16);
+      ph += f * dt;
+      const env = Math.min(1, t / 0.02) * Math.exp(-t * 7);
+      const shimmer = 1 + 0.25 * Math.sin(TAU * 11 * t);
+      return (Math.sin(TAU * ph) + 0.3 * Math.sin(TAU * 2 * ph) * Math.exp(-t * 12)) * env * shimmer;
     });
   },
 

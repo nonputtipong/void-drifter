@@ -15,7 +15,8 @@ import { spawnPoint } from '../systems/spawner';
 import { eventsBetween, hpScaleAt, phaseAt, pickKind } from '../systems/waves';
 import type { AIContext } from '../systems/enemyAI';
 import { EnemyShots, type Shot } from '../systems/enemyShots';
-import { GemPool } from '../systems/gems';
+import { PickupPool } from '../systems/pickups';
+import { GEM_MAX_ON_GROUND, MED_MAX_ON_GROUND, healedHp } from '../systems/heal';
 import { type Levels, type Stats, type UpgradeId, computeStats, describeUpgrade, rollChoices, startingLevels } from '../systems/upgrades';
 import { xpToNext } from '../systems/xp';
 import { COIN_VALUE, WIN_BONUS } from '../data/meta';
@@ -51,7 +52,9 @@ export class GameScene extends Phaser.Scene {
   private invulnUntil = 0;
   private kills = 0;
   private dead = false;
-  private gems!: GemPool;
+  private gems!: PickupPool;
+  private meds!: PickupPool;
+  private healFx!: Phaser.GameObjects.Particles.ParticleEmitter;
   private levels!: Levels;
   private stats!: Stats;
   private xp = 0;
@@ -117,7 +120,21 @@ export class GameScene extends Phaser.Scene {
       enemies: this.enemies,
       hit: (e, damage, fromX, fromY, sfx) => this.hitEnemy(e, damage, fromX, fromY, sfx),
     };
-    this.gems = new GemPool(this, 400);
+    this.gems = new PickupPool(this, GEM_MAX_ON_GROUND, TEX.gem, true);
+    this.meds = new PickupPool(this, MED_MAX_ON_GROUND, TEX.med, false);
+    // Pink motes rising around the body (from the centre they'd vanish against the bright suit).
+    this.healFx = this.add.particles(0, 0, TEX.spark, {
+      emitZone: { type: 'random', source: new Phaser.Geom.Circle(0, 0, 22) } as Phaser.Types.GameObjects.Particles.EmitZoneData,
+      lifespan: 700,
+      speedY: { min: -70, max: -25 },
+      speedX: { min: -12, max: 12 },
+      scale: { start: 0.9, end: 0 },
+      alpha: { start: 0.9, end: 0 },
+      tint: [0xff4f7a, 0xffd6e1],
+      blendMode: Phaser.BlendModes.ADD,
+      emitting: false,
+    });
+    this.healFx.setDepth(11);
     this.levels = startingLevels();
     this.applyStats();
     this.deathBurst = this.add.particles(0, 0, TEX.spark, {
@@ -230,6 +247,15 @@ export class GameScene extends Phaser.Scene {
       playSfx(SFX.pickup);
       this.gainXp(collected * (1 + this.bonus.xpGain));
     }
+    // Medkits wait on the ground while HP is full, so none are wasted.
+    const hp = this.registry.get('hp') as number;
+    const maxHp = this.registry.get('maxHp') as number;
+    const meds = this.meds.update(delta, this.player.x, this.player.y, this.stats.pickupRadius, hp < maxHp);
+    if (meds > 0) {
+      this.registry.set('hp', healedHp(hp, maxHp, meds));
+      playSfx(SFX.heal);
+      this.healFx.explode(18, this.player.x, this.player.y);
+    }
     if (this.pendingLevelUps > 0) this.openLevelUp();
 
     const boss = this.bosses.find((b) => b.active && b.stats.boss);
@@ -337,6 +363,7 @@ export class GameScene extends Phaser.Scene {
       const boss = enemy.stats.boss;
       this.deathBurst.explode(boss ? 60 : 10, enemy.x, enemy.y);
       this.gems.dropBurst(enemy.x, enemy.y, enemy.stats.gems, boss ? 70 : 10);
+      if (Math.random() < enemy.stats.medChance) this.meds.drop(enemy.x, enemy.y);
       playSfx(SFX.death);
       if (boss) {
         this.cameras.main.shake(300, 0.008);

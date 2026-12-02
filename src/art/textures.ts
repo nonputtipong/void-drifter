@@ -36,6 +36,7 @@ export const TEX = {
   orb: 'proj_orb',
   lane: 'fx_lane',
   coin: 'ui_coin',
+  med: 'pickup_med',
   iconHull: 'icon_hull_plating',
   iconUplink: 'icon_data_uplink',
 } as const;
@@ -856,8 +857,36 @@ function crescent(ctx: CanvasRenderingContext2D, R: number, thickness: number) {
   ctx.closePath();
 }
 
-/** M5 meta art: the coin, and Shop icons for the two stats that have no passive icon to share. */
+/** M5 meta art: the coin, the medkit, and Shop icons for the two stats that have no passive icon to share. */
 export function generateMetaTextures(scene: Phaser.Scene) {
+  // Medkit: a small ice-white case with an HP-pink cross, so it reads as health (and never as a green XP gem).
+  canvasTex(scene, TEX.med, 20, 20, (ctx) => {
+    const hp = '#ff4f7a';
+    const body = ctx.createLinearGradient(0, 2, 0, 18);
+    body.addColorStop(0, '#ffffff');
+    body.addColorStop(1, '#c9d9ee');
+    glow(ctx, hp, 7);
+    ctx.fillStyle = body;
+    roundRect(ctx, 2, 3, 16, 15, 4);
+    ctx.fill();
+    noGlow(ctx);
+    ctx.strokeStyle = hp;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    // handle on top
+    ctx.strokeStyle = '#ffd6e1';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(7, 3);
+    ctx.lineTo(7, 1);
+    ctx.lineTo(13, 1);
+    ctx.lineTo(13, 3);
+    ctx.stroke();
+    ctx.fillStyle = hp;
+    ctx.fillRect(8.5, 6, 3, 9);
+    ctx.fillRect(5.5, 9, 9, 3);
+  });
+
   // Coin: a gold disc with a hexagonal inner rim, a crisp edge and a small highlight.
   canvasTex(scene, TEX.coin, 20, 20, (ctx) => {
     ctx.translate(10, 10);
